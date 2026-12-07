@@ -1,0 +1,155 @@
+# ---------------------------------------------------------------------------
+# polyploid-guides configuration
+#
+# Copy this file to config.yaml and edit the copy:
+#
+#     cp config.example.yaml config.yaml
+#
+# config.yaml is gitignored, so your primers and thresholds stay out of version
+# control. YAML wants spaces, never tab characters.
+# ---------------------------------------------------------------------------
+
+# Where results are written. A dated directory per run keeps runs distinct.
+outdir: results/2026-01-01
+
+# How the haplotypes are obtained.
+#   haplotype  reconstruct them directly from merged read pairs. Use this
+#              unless the pipeline tells you the reads do not merge.
+#   align      map to a reference and build an IUPAC consensus. Cannot
+#              represent indels; every candidate is marked low confidence.
+mode: haplotype
+
+# ---------------------------------------------------------------------------
+# PLOIDY
+#
+# The number of homologous copies of the locus you expect to amplify. This sets
+# both the expected haplotype count and the dosage classes a haplotype's read
+# fraction is compared against (1/ploidy, 2/ploidy, ... , 1.0).
+#
+#   2  diploid                    classes 0.5, 1.0
+#   4  autotetraploid (potato)    classes 0.25, 0.5, 0.75, 1.0
+#   6  hexaploid (bread wheat,    classes 0.167, 0.333, ... , 1.0
+#      sweet potato, oat)
+#
+# For an ALLOpolyploid whose subgenomes are divergent enough that your primers
+# amplify only one of them, set the ploidy of that subgenome, not of the whole
+# organism. If the primers amplify several subgenomes at once you are
+# haplotyping homoeologues as well as alleles: that works, but say so in the
+# methods, and expect the cross-locus comparison to be the more useful output.
+# ---------------------------------------------------------------------------
+ploidy: 4
+
+# Optional. Appears in the report heading only; has no effect on the analysis.
+species: ""
+
+# Also look for a single guide that cuts every locus at once, not just guides
+# for each locus separately. Useful for paralogues or homoeologues; pointless
+# for unrelated loci, where it will simply report nothing.
+crosslocus: true
+
+# ---------------------------------------------------------------------------
+# PRIMERS
+#
+# One entry per locus. The name on the left must match the 'locus' column of
+# samples.csv exactly. Write each primer 5' to 3' exactly as ordered, with no
+# adapter or barcode, no spaces.
+#
+# Orientation does not matter: the pipeline builds the reverse complement
+# itself and handles either arrangement identically.
+#
+# One thing that does matter is LENGTH. If a primer written here extends over a
+# position where the haplotypes differ, cutadapt trims that real variation away
+# on some haplotypes and not others. That hides a true SNP and can discard a
+# haplotype outright, which is indistinguishable from allele dropout. If you
+# are inferring primers from read 5' ends rather than reading them off an order
+# sheet, truncate each one before the first polymorphic base.
+# ---------------------------------------------------------------------------
+loci:
+  LOCUS_A:
+    forward_primer: ACGTACGTACGTACGTACGT
+    reverse_primer: TGCATGCATGCATGCATGCA
+  LOCUS_B:
+    forward_primer: GGTTGGTTGGTTGGTTGGTT
+    reverse_primer: CCAACCAACCAACCAACCAA
+
+# ---------------------------------------------------------------------------
+# QUALITY THRESHOLDS
+# ---------------------------------------------------------------------------
+
+# Stop the run if fewer than this fraction of read pairs merge. A low merge
+# rate means the reads do not span the amplicon, and every downstream step
+# would be quietly wrong rather than obviously broken.
+min_merge_rate: 0.50
+
+# Fewest reads a sample may have, after trimming, to be analysed at all.
+min_depth: 500
+
+# How haplotypes are separated from sequencing error.
+#   derep   dereplicate, then keep anything above the abundance threshold.
+#           The default, and the right choice when haplotypes may differ by a
+#           single base or a short indel.
+#   unoise  UNOISE3 denoising. Better at squeezing error out at very high
+#           depth, but it merges two real haplotypes that differ only by a
+#           short indel at similar abundance. See README.md before using it.
+denoise_method: derep
+
+# A sequence must be seen at least this many times to count as a haplotype
+# rather than a sequencing error.
+min_haplotype_reads: 8
+
+# The two thresholds below are commented out on purpose. Left unset, both are
+# derived from the ploidy, which is almost always what you want: the dosage
+# classes are 1/ploidy apart, so a fixed value that is sensible at 4n spans
+# several whole classes at 8n.
+#
+#   min_haplotype_freq   default 0.2/ploidy   (0.05 at 4n, 0.033 at 6n)
+#   dosage_tolerance     default 0.4/ploidy   (0.10 at 4n, 0.067 at 6n)
+#
+# Set them only if you have a reason to, and say so in the methods.
+# min_haplotype_freq: 0.05
+# dosage_tolerance: 0.10
+
+# ---------------------------------------------------------------------------
+# NUCLEASE
+#
+# Name a preset and you get its PAM, PAM side and protospacer length:
+#
+#   name         PAM       side      protospacer   note
+#   SpCas9       NGG       3'        20 bp         default; NAG also reported
+#   SpCas9-NG    NG        3'        20 bp
+#   SpRY         NRN       3'        20 bp         near-PAMless; expect many hits
+#   SaCas9       NNGRRT    3'        21 bp
+#   SaCas9-KKH   NNNRRT    3'        21 bp
+#   Cas12a       TTTV      5'        23 bp         PAM is 5' of the protospacer
+#
+# To use something else, set pam and pam_side yourself and leave nuclease as a
+# free-text label. pam takes IUPAC codes. secondary_pam is an optional
+# lower-efficiency motif of the SAME LENGTH, reported and labelled separately
+# rather than mixed in with the primary hits.
+# ---------------------------------------------------------------------------
+nuclease: SpCas9
+# pam: NGG
+# pam_side: 3prime
+# secondary_pam: NAG
+# guide_length: 20
+
+# Acceptable GC content of the protospacer, as a percentage. Candidates outside
+# this range are still reported, but flagged in the notes column.
+min_gc: 30.0
+max_gc: 80.0
+
+# ---------------------------------------------------------------------------
+# FALLBACK MODE ONLY (mode: align)
+# Ignored unless mode is set to align above.
+# ---------------------------------------------------------------------------
+
+# Path to a reference FASTA: either the amplicon sequence or a genome assembly.
+# There is no default; align mode stops and says so if this is not set.
+reference: null
+
+# minimap2 or bwa-mem2
+aligner: minimap2
+
+# Bases either side of an indel to exclude from guide calling, because an IUPAC
+# consensus cannot represent indels at all.
+indel_mask_flank: 25

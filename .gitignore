@@ -1,0 +1,22 @@
+# Nextflow
+work/
+.nextflow/
+.nextflow.log*
+results/
+
+# Data: raw reads and the delivery archive stay out of version control
+data/
+test/data/
+*.tar
+*.fastq.gz
+
+# Python
+__pycache__/
+*.pyc
+
+# Your own run configuration: copied from the *.example.* files and edited.
+# Kept out of version control so real primer sequences and sample paths stay
+# local to the machine the analysis runs on.
+config.yaml
+samples.csv
+NOTES.md

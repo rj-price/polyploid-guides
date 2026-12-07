@@ -1,0 +1,3 @@
+sample,locus,fastq_1,fastq_2
+SIM1,SIM,test/data/SIM1_R1_001.fastq.gz,test/data/SIM1_R2_001.fastq.gz
+SIM2,SIM,test/data/SIM2_R1_001.fastq.gz,test/data/SIM2_R2_001.fastq.gz

@@ -1,0 +1,21 @@
+# Settings for the simulated test dataset. See test/simulate_test_data.py for
+# how the data is built and what the right answer is.
+mode: haplotype
+ploidy: 4
+crosslocus: true
+
+loci:
+  SIM:
+    forward_primer: ACACTGACGACATGGTTCTACA
+    reverse_primer: TACGGTAGCAGAGACTTGGTCT
+
+# The simulated samples are small, so the production thresholds are relaxed.
+min_merge_rate: 0.50
+min_depth: 100
+min_haplotype_reads: 4
+
+# min_haplotype_freq, dosage_tolerance and guide_length are deliberately left
+# unset so the test exercises the ploidy- and nuclease-derived defaults.
+nuclease: SpCas9
+min_gc: 30.0
+max_gc: 80.0
