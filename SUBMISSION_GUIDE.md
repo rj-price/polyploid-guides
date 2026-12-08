@@ -22,20 +22,9 @@ of it spent waiting for conda to solve the environment.
 ## 1. Get the code
 
 ```bash
-git clone git@github.com:rj-price/polyploid-guides.git
-cd polyploid-guides
-```
-
-If you have not set up an SSH key for GitHub, use HTTPS instead:
-
-```bash
 git clone https://github.com/rj-price/polyploid-guides.git
 cd polyploid-guides
 ```
-
-The repository is private, so either way you will need access to it and to be
-authenticated — `gh auth login` is the simplest route if you have the GitHub
-CLI.
 
 To update later, from inside the directory:
 
@@ -79,8 +68,8 @@ checks for this and says so if you have forgotten.
 
 ## 3. Point it at your reads
 
-Put the FASTQ files anywhere you like — `data/raw/` inside the repository is
-the convention, and is gitignored. Leave them gzipped.
+Put the FASTQ files anywhere you like. `data/raw/` inside the repository is the
+convention, and is gitignored. Leave them gzipped.
 
 Copy the sample sheet template and edit it:
 
@@ -98,7 +87,7 @@ plantA_locusB,LOCUS_B,data/raw/plantA_locusB_R1_001.fastq.gz,data/raw/plantA_loc
 
 | Column | Meaning |
 |---|---|
-| `sample` | Unique name for this library. It names that library's output files, so one row per `sample` — if you amplified three loci from one plant, give each row its own name. |
+| `sample` | Unique name for this library. It names that library's output files, so one row per `sample`. If you amplified three loci from one plant, give each row its own name. |
 | `locus` | Must match a key under `loci:` in `config.yaml` exactly. This is what selects the primer pair. |
 | `fastq_1`, `fastq_2` | R1 and R2. Relative paths are resolved from the directory you run `./run.sh` in. |
 
@@ -120,14 +109,14 @@ ploidy: 4
 ```
 
 This sets the expected number of haplotypes and the dosage classes their read
-fractions are compared against — `1/ploidy`, `2/ploidy`, … , `1.0`. It is the
+fractions are compared against: `1/ploidy`, `2/ploidy`, up to `1.0`. It is the
 main input to the dropout diagnostics, so declaring it wrong makes a clean
-sample look broken (and, more dangerously, can make a broken one look clean).
+sample look broken. Worse, it can make a broken one look clean.
 
 For an **allopolyploid**, declare the ploidy of what your primers actually
 amplify. If they are subgenome-specific, that is the subgenome's ploidy, not
 the organism's. If they amplify homoeologues too, you are haplotyping
-homoeologues as well as alleles: the pipeline will handle it, but say so in
+homoeologues as well as alleles. The pipeline will handle it, but say so in
 your methods, and the cross-locus output becomes the more interesting one.
 
 ### Primers
@@ -139,16 +128,16 @@ loci:
     reverse_primer: TGCATGCATGCATGCATGCA
 ```
 
-Written 5'→3' as ordered, primer only — no adapter, no barcode. Orientation
+Written 5'→3' as ordered, primer only, no adapter and no barcode. Orientation
 does not matter; the pipeline builds the reverse complement itself and a swap
 produces byte-identical results.
 
-Length does matter. `cutadapt` removes exactly what you write here, so if a
-primer sequence extends over a polymorphic position, that real variation is
-trimmed away on some haplotypes and not others — which both hides a SNP and can
-discard a whole haplotype, indistinguishable from allele dropout. If you are
-inferring primers from read 5' ends rather than reading them off an order
-sheet, truncate each before the first polymorphic base.
+Length does matter. `cutadapt` removes exactly what you write here. If a primer
+sequence extends over a polymorphic position, `cutadapt` trims that real
+variation away on some haplotypes and not others. This hides a SNP, and it can
+discard a whole haplotype in a way you cannot tell apart from allele dropout.
+If you are inferring primers from read 5' ends rather than reading them off an
+order sheet, truncate each before the first polymorphic base.
 
 The pipeline checks each primer against the reads before starting and refuses
 to run if one is not found.
@@ -165,7 +154,7 @@ Presets, each supplying its own PAM motif, PAM side and protospacer length:
 |---|---|---|---|---|
 | `SpCas9` | NGG | 3' | 20 bp | default; NAG sites reported separately and labelled |
 | `SpCas9-NG` | NG | 3' | 20 bp | |
-| `SpRY` | NRN | 3' | 20 bp | near-PAMless — expect a great many candidates |
+| `SpRY` | NRN | 3' | 20 bp | near-PAMless, so expect a great many candidates |
 | `SaCas9` | NNGRRT | 3' | 21 bp | |
 | `SaCas9-KKH` | NNNRRT | 3' | 21 bp | |
 | `Cas12a` | TTTV | 5' | 23 bp | PAM is 5' of the protospacer |
@@ -192,8 +181,8 @@ to a dated directory if neither is set.
 ./run.sh
 ```
 
-Inputs are validated first — missing files, malformed CSV, primers that do not
-match the reads — and any failure is reported in plain English before Nextflow
+`run.sh` validates the inputs first: missing files, malformed CSV, primers that
+do not match the reads. It reports any failure in plain English before Nextflow
 starts.
 
 Useful variants:
@@ -211,9 +200,9 @@ Any `--param` not recognised by `run.sh` is passed straight to Nextflow, so
 every key in `config.yaml` is settable on the command line.
 
 Expect one to two minutes per sample on a laptop. `./run.sh --test` runs the
-full suite — unit tests, simulated data generation, the pipeline and
-assertions against a designed answer — in well under a minute, and is worth
-running once after installation.
+full suite in well under a minute: unit tests, simulated data generation, the
+pipeline, and assertions against a designed answer. Run it once after
+installation.
 
 ---
 
@@ -224,14 +213,13 @@ self-contained, so it can be emailed or archived and still render.
 
 ### Diagnostics before candidates
 
-The report is deliberately ordered diagnostics-first, because a candidate guide
-is only as good as the haplotype set behind it. Three things to check:
+The report puts the diagnostics first, because a candidate guide is only as
+good as the haplotype set behind it. Three things to check:
 
 **Haplotype count against ploidy.** Fewer than `ploidy` is a warning, never a
-pass — but it is also not automatically a failure. A polyploid can genuinely
-carry identical sequence on two or more copies, and that is indistinguishable
-from allele dropout in single-primer-pair data. Resolving it needs an
-independent primer pair.
+pass, but it is not a failure either. A polyploid can carry identical sequence
+on two or more copies, and that is indistinguishable from allele dropout in
+single-primer-pair data. Resolving it needs an independent primer pair.
 
 **Dosage.** Each bar in the dosage chart is one haplotype; the dashed lines are
 the expected classes for your ploidy. Bars near a line support the haplotype
@@ -251,26 +239,26 @@ stops the run outright rather than producing a partial answer.
 | `pam`, `pam_class`, `pam_tier` | The observed PAM, the motif it matched, and whether that motif is the nuclease's primary or secondary one. |
 | `distance_to_nearest_variable_bp` | Distance from the guide footprint to the nearest position where the haplotypes differ. Larger is safer: a variant just outside the window still sits in the seed's neighbourhood. |
 | `gc_percent`, `max_homopolymer`, `contains_TTTT` | Synthesis and expression flags. `TTTT` terminates Pol III transcription. |
-| `low_confidence` | Something upstream was unreliable — always true in `--mode align`. |
+| `low_confidence` | Something upstream was unreliable. Always true in `--mode align`. |
 | `notes` | Everything that was flagged for that candidate. |
 
-A window is reported only if every alignment column it spans **and every column
-its PAM spans** is invariant. A conserved protospacer with a SNP in its PAM
-does not cut the haplotype carrying that SNP, so it is excluded. Any column
-containing a gap in any haplotype counts as variable, so no candidate can
-straddle an indel.
+The pipeline reports a window only if every alignment column it spans **and
+every column its PAM spans** is invariant. A conserved protospacer with a SNP
+in its PAM does not cut the haplotype carrying that SNP, so it drops out. Any
+column containing a gap in any haplotype counts as variable, so no candidate
+can straddle an indel.
 
 ### Off-target screening
 
-**None is performed.** Conservation is assessed across a few hundred bp of
-amplicon; the pipeline never sees the rest of the genome. Put every protospacer
+**There is none.** The pipeline judges conservation across a few hundred bp of
+amplicon and never sees the rest of the genome. Put every protospacer
 you intend to use through [CRISPOR](http://crispor.gi.ucsc.edu/) or equivalent,
 against a reference assembly for your organism, and select on off-target score
 as well as on the conservation reported here.
 
 ---
 
-## TROUBLESHOOTING
+## Troubleshooting
 
 ### "The primer sequences in config.yaml do not match the reads"
 
@@ -280,13 +268,13 @@ likelihood:
 1. **A typo, or a primer from a different amplicon.** Check against the order
    sheet character by character. By far the most common cause.
 2. **A sample is mapped to the wrong `locus`** in `samples.csv`.
-3. **Something pasted in with the primer** — adapter, barcode, a non-breaking
+3. **Something pasted in with the primer:** adapter, barcode, a non-breaking
    space from a Word document. Retype rather than paste.
 4. **The facility already trimmed the primers.** Confirm before changing
    anything; if so there is nothing to match.
 
 Not a cause: forward and reverse the wrong way round. The pipeline handles
-either orientation, and a swap gives identical results — this was tested
+either orientation, and a swap gives identical results. This was tested
 directly.
 
 To see what the reads actually start with:
@@ -314,11 +302,10 @@ Or fall back to the alignment route:
 ./run.sh --mode align --reference path/to/reference.fasta
 ```
 
-This is genuinely the worse method and the report says so throughout. An IUPAC
-consensus cannot represent indels at all, so indel neighbourhoods (±25 bp by
-default) are masked out of guide calling, phase between variants is lost, and
-every candidate is marked low confidence. Use it only when the reads really do
-not merge.
+This is the worse method and the report says so throughout. An IUPAC consensus
+cannot represent indels at all, so indel neighbourhoods are masked out of guide
+calling, ±25 bp by default, phase between variants is lost, and every candidate
+is marked low confidence. Use it only when the reads do not merge.
 
 ### Fewer haplotypes than the ploidy
 
@@ -349,7 +336,7 @@ real haplotypes sit near dosage classes, artefacts usually sit well below
 | `The R1 file for this sample does not exist` | Bad path in `samples.csv`; paths are relative to where you run `./run.sh`. |
 | `does not look like a FASTQ file` | Wrong file type, or an incomplete transfer. |
 | `has only N reads left after the primers were removed` | Usually wrong primers; see above. |
-| `Process requirement exceeds available CPUs` | Should not happen — `resourceLimits` caps requests at the machine's core count. If it does, report it. |
+| `Process requirement exceeds available CPUs` | Should not happen, because `resourceLimits` caps requests at the machine's core count. If it does, report it. |
 
 ### Still stuck
 

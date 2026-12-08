@@ -1,12 +1,12 @@
 # polyploid-guides
 
 Finds windows in an amplicon that are invariant across every haplotype of a
-polyploid locus and carry an adjacent PAM — candidate sites where one guide
-cuts all homologous copies.
+polyploid locus and carry an adjacent PAM. Those are the candidate sites where
+one guide cuts all homologous copies.
 
 Ploidy, nuclease and PAM are configurable. The defaults are tetraploid and
 SpCas9; diploid through to decaploid work, as do SpCas9-NG, SpRY, SaCas9,
-SaCas9-KKH, Cas12a and any PAM motif you care to write out in IUPAC codes.
+SaCas9-KKH, Cas12a and any PAM motif in IUPAC codes.
 
 Usage instructions are in **[SUBMISSION_GUIDE.md](SUBMISSION_GUIDE.md)**. This
 file is the design rationale and the limitations.
@@ -24,15 +24,14 @@ cp samples.example.csv samples.csv      # edit: one row per library
 
 ## Why it is built this way
 
-### Nextflow, not a shell script
+### Nextflow
 
-This processes raw data per sample and will be reported in a methods section,
-so it is a pipeline rather than a script. No nf-core pipeline covers polyploid
+No nf-core pipeline covers polyploid
 amplicon haplotyping into guide calling, so it is a custom pipeline built from
 local modules. `run.sh` is a thin wrapper that validates inputs and then calls
 `nextflow run`, so the end user still types one command.
 
-### Local modules rather than vendored nf-core modules
+### Local modules rather than nf-core modules
 
 nf-core modules exist for most of the tools here and were checked first. They
 were not used, for three reasons:
@@ -47,59 +46,58 @@ were not used, for three reasons:
   the `topic: versions` convention. This has to run from a single conda
   environment on a laptop with no container runtime.
 
-The local modules keep the nf-core contract — `tuple val(meta), path(...)`,
-`meta.id`, one directory per tool group, `versions.yml` — so swapping them for
+The local modules keep the nf-core contract: `tuple val(meta), path(...)`,
+`meta.id`, one directory per tool group, `versions.yml`. Swapping them for
 registry modules later is mechanical.
 
 ### Direct haplotype reconstruction is the primary method
 
-When the amplicon is short enough that a read pair spans it, the haplotypes can
-be recovered as actual sequences rather than inferred from a pile of variant
+When the amplicon is short enough that a read pair spans it, you recover the
+haplotypes as actual sequences instead of inferring them from a pile of variant
 calls. That matters because:
 
-- **Indels are representable.** A reconstructed haplotype can be 357 bp while
-  its neighbour is 363 bp. An IUPAC consensus cannot express that at all.
-- **Linkage is preserved.** Two SNPs 40 bp apart are observed on the same
-  molecule, so you know which haplotype carries which combination. Variant
-  calling at `--ploidy n` gives allele dosage per site and throws the phase
-  away.
-- **Dosage is directly observable**, as read fractions per haplotype, which is
-  the main evidence on whether a haplotype dropped out.
+- **Indels survive.** A reconstructed haplotype can be 357 bp while its
+  neighbour is 363 bp. An IUPAC consensus cannot express that at all.
+- **Linkage survives.** You see two SNPs 40 bp apart on the same molecule, so
+  you know which haplotype carries which combination. Variant calling at
+  `--ploidy n` gives allele dosage per site.
+- **Dosage is visible** as read fractions per haplotype, which is the main
+  evidence on whether a haplotype dropped out.
 
 The chain is: `fastp` (trim + merge) → `cutadapt` (linked primers) → `vsearch
 --fastq_filter` (expected-error filter) → `--derep_fulllength` with an
 abundance threshold → `--uchime3_denovo`. Chimera filtering is not optional: a
 PCR chimera between two real haplotypes is a plausible-looking extra allele,
-and in a polyploid there is no ploidy ceiling of two to catch it by.
+and in a polyploid there is no ploidy ceiling of two to catch it.
 
 ### UNOISE3 is deliberately not the default
 
 This was changed after testing, and it matters. `vsearch --cluster_unoise`
-**merged two true haplotypes** in the simulated dataset — the pair differing
-only by a 3 bp deletion, sitting at near-equal abundance (684 vs 654 reads). No
+**merged two true haplotypes** in the simulated dataset. The pair differed only
+by a 3 bp deletion and sat at near-equal abundance, 684 reads against 654. No
 combination of `--id`, `--iddef`, `--unoise_alpha` or gap penalties prevented
 it.
 
 The cause is structural, not a tuning problem: UNOISE3 assumes a sequence close
 to an abundant one is that sequence plus error. In a polyploid that assumption
 fails, because two genuine haplotypes can be one short indel apart at similar
-abundance. Losing a haplotype is the worst failure available to this pipeline —
-it converts a variable site into an apparently invariant one and yields a guide
+abundance. Losing a haplotype is the worst failure this pipeline can produce.
+It turns a variable site into an apparently invariant one and yields a guide
 that misses a chromosome copy.
 
-Dereplication plus an abundance threshold is sufficient here: at most `ploidy`
-haplotypes are expected, each at a dosage-class fraction of reads, while error
+Dereplication plus an abundance threshold is enough here. You expect at most
+`ploidy` haplotypes, each at a dosage-class fraction of reads, while error
 variants sit orders of magnitude below. `denoise_method: unoise` remains
 available for deeper or more complex loci, with this caveat documented.
 
 ### Thresholds scale with ploidy, they are not fixed numbers
 
 The dosage classes are `1/ploidy` apart. A fixed dosage tolerance of 0.10 is a
-reasonable 40% of the spacing in a tetraploid, but in an octoploid — classes
-0.125 apart — it spans three whole classes and the consistency check becomes
-meaningless. So `dosage_tolerance` defaults to `0.4/ploidy` and
-`min_haplotype_freq` to `0.2/ploidy`, both reproducing the familiar tetraploid
-values exactly. Either can be pinned in the config when there is a reason to.
+reasonable 40% of the spacing in a tetraploid. In an octoploid the classes are
+0.125 apart, so that same 0.10 spans three whole classes and the consistency
+check stops meaning anything. `dosage_tolerance` therefore defaults to
+`0.4/ploidy` and `min_haplotype_freq` to `0.2/ploidy`. Both reproduce the
+familiar tetraploid values exactly, and either can be pinned in the config.
 
 ### The nuclease is a parameter, not an assumption
 
@@ -113,22 +111,21 @@ than mixed into the primary hits.
 ### `--mode align` is a deliberate second best
 
 minimap2/bwa-mem2 → freebayes at the configured ploidy → `bcftools consensus
---iupac-codes`. It exists for the case where reads genuinely do not span the
-amplicon, and the pipeline says so rather than pretending otherwise. Its output
-is marked low confidence unconditionally, and indel neighbourhoods are masked
-out of guide calling (`make_indel_mask.py`, default ±25 bp) because they cannot
-be represented in the consensus.
+--iupac-codes`. It exists for the case where reads do not span the amplicon,
+and the pipeline says so rather than pretending otherwise. Every candidate it
+produces is marked low confidence, and `make_indel_mask.py` masks indel
+neighbourhoods out of guide calling, ±25 bp by default, because the consensus
+cannot represent them.
 
 ### Guide calling requires the PAM to be invariant too
 
-Easy to get wrong, and worth stating: a window is only reported if every
-alignment column it spans **and every column its PAM spans** is identical
-across all haplotypes. A perfectly conserved protospacer with a SNP in its PAM
-will not cut the haplotype carrying that SNP.
+Easy to get wrong: the pipeline reports a window only if every alignment column
+it spans **and every column its PAM spans** is identical across all
+haplotypes. A conserved protospacer with a SNP in its PAM will not cut the
+haplotype carrying that SNP.
 
 Columns containing a gap in any haplotype count as variable, so no candidate
-can straddle an indel. Coordinates are reported against the most abundant
-haplotype.
+can straddle an indel. Coordinates run against the most abundant haplotype.
 
 ---
 
@@ -136,17 +133,17 @@ haplotype.
 
 The central problem: **a conserved-looking consensus can be an artefact.** If a
 SNP sits under a primer, that haplotype does not amplify, never enters the
-alignment, and the remaining haplotypes produce a clean, deep, entirely
-convincing result. A guide designed on it cuts most copies and leaves one
-intact.
+alignment, and the remaining haplotypes produce a clean, deep and convincing
+result. A guide designed on it cuts most copies and leaves one intact.
 
-The pipeline cannot detect this directly — nothing can, from one primer pair —
-so it reports the evidence prominently instead of burying it:
+The pipeline cannot detect this, and neither can anything else working from one
+primer pair. So it puts the evidence at the top of the report instead of
+burying it:
 
 - **Haplotype count against ploidy.** Fewer is a warning, never a pass. But the
-  report also states that fewer can be perfectly genuine: a polyploid may carry
-  identical sequence on two or more copies, and that is indistinguishable from
-  dropout in this data. Resolving it needs an independent primer pair.
+  report also states that fewer can be genuine: a polyploid may carry identical
+  sequence on two or more copies, and that is indistinguishable from dropout in
+  this data. Resolving it needs an independent primer pair.
 - **Observed frequency against the dosage classes**, with the deviation and a
   per-haplotype pass/fail. In a tetraploid, three haplotypes at 50/25/25 fit a
   duplex; three at 33/33/33 look like a missing fourth.
@@ -160,11 +157,11 @@ silently break everything downstream.
 
 ## Limitations
 
-- **No off-target screening whatsoever.** Conservation is assessed over a few
+- **No off-target screening.** The pipeline judges conservation over a few
   hundred bp of a whole genome. Candidates must go through CRISPOR or
   equivalent against a proper assembly before use. Stated in this file, the
   report and the usage guide.
-- **Nothing outside the amplicon is examined**, including the primer sites
+- **It never looks outside the amplicon**, including at the primer sites
   themselves, which are trimmed off before analysis.
 - **No on-target efficiency model.** GC%, maximum homopolymer and a TTTT check
   are reported; Doench or Rule Set 2 scores are not.
@@ -174,14 +171,14 @@ silently break everything downstream.
   haplotype set and should be described as such.
 - **Cross-locus guides depend on a multiple alignment of paralogues.** If the
   loci have diverged, MAFFT may align them badly, and a bad alignment can
-  manufacture apparent conservation. The alignment is published to
-  `04_alignments/all_loci.aln.fasta` — check it before using those candidates.
+  manufacture apparent conservation. The alignment goes to
+  `04_alignments/all_loci.aln.fasta`. Check it before using those candidates.
 - **`--mode align` cannot represent indels**, as above.
 - **Haplotypes below `min_haplotype_freq` are discarded as noise** and
-  frequencies renormalised over the rest. A genuine but very poorly amplifying
+  frequencies renormalised over the rest. A genuine but poorly amplifying
   haplotype would be lost this way; the count of discarded sequences is
   reported per sample.
-- **Chromatin state, methylation and expression are not considered.**
+- **The pipeline ignores chromatin state, methylation and expression.**
 
 ---
 
@@ -217,9 +214,9 @@ runs on.
 
 The `cropdiversityhpc` profile pulls the shared nf-core config for SLURM queue
 selection and adds executor throttling. For a handful of amplicon samples this
-is overkill — it runs in a couple of minutes locally — but the profile is there
-for a larger batch. For a long run, submit the Nextflow head job with `sbatch`
-rather than running it on a login node.
+is overkill, since it runs in a couple of minutes on a laptop, but the profile
+is there for a larger batch. For a long run, submit the Nextflow head job with
+`sbatch` rather than running it on a login node.
 
 ## Testing
 
@@ -234,11 +231,11 @@ sides; and guide calling end-to-end with Cas12a and with a destroyed PAM.
 
 **End-to-end** (25 checks) over two simulated samples:
 
-- **SIM1** — a clean 1:1:1:1 tetraploid, four haplotypes differing by three
-  SNPs and a 3 bp deletion in the second half, with the first ~300 bp
-  invariant. Asserts four haplotypes near 0.25, dosage-consistent, the
-  ploidy-derived thresholds at their tetraploid values, guides found in the
-  invariant region, and no candidate overlapping a known variable position.
-- **SIM2** — the dropout case: hap4 absent, the rest at 0.50/0.25/0.25.
-  Asserts three haplotypes, one flagged missing, low confidence propagated to
-  every candidate, and a warning that names the dropout ambiguity.
+- **SIM1.** A clean 1:1:1:1 tetraploid, four haplotypes differing by three SNPs
+  and a 3 bp deletion in the second half, with the first ~300 bp invariant.
+  Asserts four haplotypes near 0.25, dosage-consistent, the ploidy-derived
+  thresholds at their tetraploid values, guides found in the invariant region,
+  and no candidate overlapping a known variable position.
+- **SIM2.** The dropout case: hap4 absent, the rest at 0.50/0.25/0.25. Asserts
+  three haplotypes, one flagged missing, low confidence on every candidate, and
+  a warning that names the dropout ambiguity.
